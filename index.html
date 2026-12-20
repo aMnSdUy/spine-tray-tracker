@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10243a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tray Tracker">
+  <title>Spine Tray Tracker</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    :root{color-scheme:light;--navy:#10243a;--blue:#245b83;--bg:#f3f6f9;--line:#dce4eb;--muted:#657586;--green:#18794e;--red:#b42318}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:#182635;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+    header{background:var(--navy);color:white;padding:22px 18px 18px;padding-top:calc(22px + env(safe-area-inset-top))}
+    header h1{font-size:23px;margin:0 0 5px} header p{margin:0;color:#c8d6e2;font-size:13px}
+    main{max-width:760px;margin:auto;padding:15px}
+    .toolbar{display:flex;gap:9px;align-items:center;margin-bottom:13px}
+    button,.button{border:0;border-radius:11px;padding:12px 14px;font-weight:650;font-size:14px;cursor:pointer}
+    .primary{background:var(--blue);color:#fff}.secondary{background:#e5edf4;color:#20384e}.danger{background:#fff0ee;color:var(--red)}
+    .add{font-size:23px;line-height:18px;padding:12px 17px;min-width:48px}
+    input,select{font:inherit;border:1px solid #cbd6df;border-radius:10px;padding:11px;background:#fff;color:#172635;width:100%;min-width:0}
+    .search{flex:1}.summary{font-size:13px;color:var(--muted);margin:0 0 12px}
+    .tray{background:white;border:1px solid var(--line);border-radius:15px;padding:14px;margin:0 0 10px;box-shadow:0 2px 7px #10243a0a}
+    .traytop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+    .trayid{font-size:19px;font-weight:750;color:var(--navy)} .type{font-size:12px;font-weight:700;background:#eaf1f7;color:#315674;border-radius:20px;padding:5px 9px;white-space:nowrap}
+    .owner{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 9px}
+    .owner label{display:flex;align-items:center;gap:5px;border:1px solid var(--line);padding:8px 10px;border-radius:9px;font-size:13px}
+    .owner input{width:auto;margin:0;accent-color:var(--blue)}
+    .other{margin:0 0 9px}.other[hidden]{display:none}
+    .changed{font-size:12px;color:var(--muted);line-height:1.4}
+    .cardactions{display:flex;justify-content:flex-end;margin-top:10px}
+    .empty{text-align:center;padding:40px 18px;color:var(--muted);background:white;border:1px dashed #cbd6df;border-radius:15px}
+    dialog{border:0;border-radius:18px;padding:0;width:min(92vw,440px);box-shadow:0 20px 60px #0004}
+    dialog::backdrop{background:#0d1b2acc}.modal{padding:20px}.modal h2{margin:0 0 16px;font-size:20px}
+    .field{margin:0 0 13px}.field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
+    .modalactions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+    .history{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+    .history summary{font-size:13px;font-weight:700;color:var(--blue);cursor:pointer}
+    .event{font-size:12px;color:var(--muted);padding:6px 0;border-bottom:1px solid #eef1f4}
+    .foot{font-size:11px;color:#778594;text-align:center;margin:20px 0 8px}
+    .tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:12px}
+    @media(min-width:600px){main{padding:22px}.tray{padding:17px}}
+  </style>
+</head>
+<body>
+<header><h1>Spine Tray Tracker</h1><p>Local inventory for Andy &amp; Nick</p></header>
+<main>
+  <div class="toolbar">
+    <input class="search" id="search" placeholder="Search tray number…" aria-label="Search tray number">
+    <button class="primary add" id="addBtn" aria-label="Add tray">+</button>
+  </div>
+  <div class="toolbar">
+    <select id="typeFilter" aria-label="Filter by tray type"><option value="">All tray types</option></select>
+    <select id="ownerFilter" aria-label="Filter by location"><option value="">All locations</option><option>Andy</option><option>Nick</option><option>Other</option></select>
+  </div>
+  <p class="summary" id="summary"></p>
+  <section id="list"></section>
+  <div class="tools">
+    <button class="secondary" id="exportBtn">Export backup</button>
+    <button class="secondary" id="importBtn">Import backup</button>
+    <input type="file" id="importFile" accept="application/json" hidden>
+  </div>
+  <p class="foot">Your inventory is saved on this device in this browser. Export a backup regularly.</p>
+</main>
+
+<dialog id="addDialog">
+  <form class="modal" id="addForm">
+    <h2>Add a tray</h2>
+    <div class="field"><label for="trayNumber">Tray number</label><input id="trayNumber" required maxlength="40" placeholder="e.g. 1042"></div>
+    <div class="field"><label for="trayType">Tray type</label><select id="trayType" required></select></div>
+    <div class="field"><label>Initial location</label>
+      <div class="owner">
+        <label><input type="radio" name="newOwner" value="Andy" checked> Andy</label>
+        <label><input type="radio" name="newOwner" value="Nick"> Nick</label>
+        <label><input type="radio" name="newOwner" value="Other"> Other</label>
+      </div>
+    </div>
+    <div class="field"><label for="newOther">Other person / hospital</label><input id="newOther" placeholder="Enter name or hospital" hidden></div>
+    <div class="modalactions"><button type="button" class="secondary" id="cancelAdd">Cancel</button><button class="primary" type="submit">Save tray</button></div>
+  </form>
+</dialog>
+<script>
+const TYPES = ["RL","RL XL","Torq","Granite","Granite MIS","TNT","TNT Nav"];
+const KEY = "spine-tray-tracker-v1";
+let trays = load();
+const $ = id => document.getElementById(id);
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||[]}catch{return []}}
+function persist(){localStorage.setItem(KEY,JSON.stringify(trays));render()}
+function stamp(){return new Date().toISOString()}
+function fmt(iso){return new Date(iso).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function locationText(t){return t.owner==="Other"?(t.other||"Other"):t.owner}
+function initSelects(){
+  $("typeFilter").innerHTML='<option value="">All tray types</option>'+TYPES.map(x=>`<option>${x}</option>`).join("");
+  $("trayType").innerHTML=TYPES.map(x=>`<option>${x}</option>`).join("");
+}
+function render(){
+  const q=$("search").value.trim().toLowerCase(), type=$("typeFilter").value, own=$("ownerFilter").value;
+  let visible=trays.filter(t=>(!q||t.number.toLowerCase().includes(q))&&(!type||t.type===type)&&(!own||(own==="Other"?t.owner==="Other":t.owner===own)));
+  visible.sort((a,b)=>a.number.localeCompare(b.number,undefined,{numeric:true,sensitivity:"base"}));
+  $("summary").textContent=`${trays.length} tray${trays.length===1?"":"s"} in inventory · ${visible.length} shown`;
+  if(!visible.length){$("list").innerHTML=`<div class="empty">${trays.length?"No trays match these filters.":"No trays yet. Tap + to add your first tray."}</div>`;return}
+  $("list").innerHTML=visible.map(t=>`
+    <article class="tray" data-id="${esc(t.id)}">
+      <div class="traytop"><div class="trayid">Tray ${esc(t.number)}</div><span class="type">${esc(t.type)}</span></div>
+      <div class="owner">
+        ${["Andy","Nick","Other"].map(o=>`<label><input type="radio" name="owner-${esc(t.id)}" value="${o}" ${t.owner===o?"checked":""}>${o}</label>`).join("")}
+      </div>
+      <input class="other" data-other="${esc(t.id)}" placeholder="Enter rep, hospital, etc." value="${t.owner==="Other"?esc(t.other||""):""}" ${t.owner==="Other"?"":"hidden"}>
+      <div class="changed">Current location: <strong>${esc(locationText(t))}</strong><br>Last changed: ${fmt(t.updatedAt)}</div>
+      <details class="history"><summary>Location history (${t.history.length})</summary>
+        ${[...t.history].reverse().map(e=>`<div class="event"><strong>${esc(e.location)}</strong> · ${fmt(e.at)}</div>`).join("")}
+      </details>
+      <div class="cardactions"><button class="danger delete" data-delete="${esc(t.id)}">Delete tray</button></div>
+    </article>`).join("");
+}
+function updateLocation(id,owner,other=""){
+  const t=trays.find(x=>x.id===id);if(!t)return;
+  const next=owner==="Other"?(other.trim()||"Other"):owner;
+  if(t.owner===owner && (owner!=="Other"||t.other===other.trim()))return;
+  t.owner=owner;t.other=owner==="Other"?other.trim():"";t.updatedAt=stamp();
+  t.history.push({location:next,at:t.updatedAt});persist();
+}
+$("list").addEventListener("change",e=>{
+  const card=e.target.closest(".tray");if(!card)return;const id=card.dataset.id;
+  if(e.target.matches('input[type="radio"]')){
+    const other=card.querySelector(`[data-other="${CSS.escape(id)}"]`);
+    other.hidden=e.target.value!=="Other";
+    if(e.target.value==="Other"){other.focus()}
+    else updateLocation(id,e.target.value);
+  } else if(e.target.matches(".other")) {
+    if(e.target.value.trim()) updateLocation(id,"Other",e.target.value);
+  }
+});
+$("list").addEventListener("click",e=>{
+  const b=e.target.closest("[data-delete]");if(!b)return;
+  const t=trays.find(x=>x.id===b.dataset.delete);
+  if(t&&confirm(`Delete tray ${t.number} (${t.type}) and its history? This cannot be undone.`)){trays=trays.filter(x=>x.id!==t.id);persist()}
+});
+$("addBtn").onclick=()=>{$("addForm").reset();$("newOther").hidden=true;$("addDialog").showModal()};
+$("cancelAdd").onclick=()=>$("addDialog").close();
+document.querySelectorAll('input[name="newOwner"]').forEach(r=>r.onchange=()=>{$("newOther").hidden=document.querySelector('input[name="newOwner"]:checked').value!=="Other"});
+$("addForm").onsubmit=e=>{
+  e.preventDefault();const number=$("trayNumber").value.trim(),type=$("trayType").value,owner=document.querySelector('input[name="newOwner"]:checked').value,other=$("newOther").value.trim();
+  if(owner==="Other"&&!other){alert("Enter the other rep or hospital name.");return}
+  if(trays.some(t=>t.number.toLowerCase()===number.toLowerCase())){alert("That tray number is already in your inventory.");return}
+  const at=stamp(),loc=owner==="Other"?other:owner;
+  trays.push({id:crypto.randomUUID(),number,type,owner,other:owner==="Other"?other:"",updatedAt:at,history:[{location:loc,at}]});
+  $("addDialog").close();persist();
+};
+["search","typeFilter","ownerFilter"].forEach(id=>$(id).addEventListener("input",render));
+$("exportBtn").onclick=()=>{
+  const blob=new Blob([JSON.stringify({app:"Spine Tray Tracker",version:1,exportedAt:stamp(),trays},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="spine-tray-backup.json";a.click();URL.revokeObjectURL(a.href);
+};
+$("importBtn").onclick=()=>$("importFile").click();
+$("importFile").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const data=JSON.parse(await f.text());if(!Array.isArray(data.trays))throw Error();
+    if(confirm(`Replace this device's inventory with ${data.trays.length} trays from this backup?`)){trays=data.trays;persist();alert("Backup imported.");}
+  }catch{alert("That file is not a valid Spine Tray Tracker backup.");}e.target.value="";
+};
+initSelects();render();
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}))}
+</script>
+</body>
+</html>
